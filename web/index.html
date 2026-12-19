@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Snake DIY — 網頁版</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overscroll-behavior:none}
+  body{background:#111;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+       display:flex;flex-direction:column;align-items:center;
+       padding:env(safe-area-inset-top) 8px calc(env(safe-area-inset-bottom) + 8px);
+       touch-action:none;user-select:none;-webkit-user-select:none}
+  header{width:100%;max-width:860px;display:flex;align-items:center;gap:12px;padding:6px 2px}
+  header h1{font-size:22px;margin:0;letter-spacing:3px;color:#00ff00}
+  header .stat{color:#ccc;font-size:15px;font-variant-numeric:tabular-nums}
+  header .stat b{color:#fff}
+  header .sp{flex:1}
+  .iconbtn{background:#262626;color:#fff;border:1px solid #444;border-radius:10px;
+           min-width:44px;height:40px;font-size:17px;cursor:pointer}
+  #boardWrap{position:relative;line-height:0}
+  canvas#board{background:#000;border:2px solid #00ff00;border-radius:4px}
+  #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+           gap:12px;background:rgba(0,0,0,.78);line-height:1.4;text-align:center;padding:16px;border-radius:4px}
+  #overlay[hidden]{display:none}
+  #overlay h2{margin:0;font-size:32px;letter-spacing:2px;color:#00ff00}
+  #overlay p{margin:0;color:#ccc;font-size:14px}
+  .bigbtn{background:#00ff00;color:#000;border:0;border-radius:12px;padding:14px 34px;
+          font-size:18px;font-weight:700;cursor:pointer;min-height:52px}
+  #nameRow{display:flex;gap:8px}
+  #nameRow[hidden]{display:none}
+  #playerName{width:150px;padding:12px;border-radius:10px;border:1px solid #555;background:#222;color:#fff;font-size:16px}
+  #boardList{margin:0;padding-left:22px;text-align:left;font-size:15px;color:#ddd;max-height:180px;overflow:auto}
+  #dpad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(3,56px);
+        gap:6px;margin-top:10px;justify-content:center}
+  #dpad button{background:#262626;color:#fff;border:1px solid #484848;border-radius:14px;
+               font-size:24px;cursor:pointer;touch-action:none}
+  #dpad button:active{background:#14532d}
+  #dpad .up{grid-area:1/2}#dpad .left{grid-area:2/1}
+  #dpad .right{grid-area:2/3}#dpad .down{grid-area:3/2}
+  #dpad .mid{grid-area:2/2;background:none;border:0;color:#555;font-size:11px;cursor:default}
+  footer{color:#777;font-size:11px;margin-top:8px;text-align:center;line-height:1.6;max-width:860px}
+  #padStatus{color:#8f8}
+  @media (min-width:700px){
+    header h1{font-size:30px}
+    header .stat{font-size:19px}
+    #dpad{grid-template-columns:repeat(3,76px);grid-template-rows:repeat(3,64px)}
+    footer{font-size:13px}
+  }
+  @media (max-height:560px){
+    header{padding:2px}header h1{font-size:18px}
+    .iconbtn{height:34px;min-width:40px}
+    #dpad{grid-template-columns:repeat(3,54px);grid-template-rows:repeat(3,44px);margin-top:6px}
+    footer{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>SNAKE</h1>
+  <span class="stat">分數 <b id="score">0</b></span>
+  <span class="stat">長度 <b id="len">3</b></span>
+  <span class="stat">最高 <b id="best">0</b></span>
+  <div class="sp"></div>
+  <button class="iconbtn" id="soundBtn" aria-label="音效開關">🔊</button>
+  <button class="iconbtn" id="lbBtn" aria-label="排行榜">🏆</button>
+  <button class="iconbtn" id="pauseBtn" aria-label="暫停">⏸</button>
+</header>
+
+<div id="boardWrap">
+  <canvas id="board" width="800" height="600"></canvas>
+  <div id="overlay">
+    <h2 id="ovTitle">SNAKE DIY</h2>
+    <p id="ovText">滑動或方向鍵轉向<br>按住目前方向可加速，牆壁可穿越</p>
+    <div id="nameRow" hidden>
+      <input id="playerName" maxlength="10" placeholder="你的名字" autocomplete="off">
+      <button class="bigbtn" id="saveBtn" style="padding:12px 18px">存分</button>
+    </div>
+    <ol id="boardList" hidden></ol>
+    <button class="bigbtn" id="startBtn">開始遊戲</button>
+  </div>
+</div>
+
+<div id="dpad">
+  <button class="up" data-dir="up" aria-label="上">▲</button>
+  <button class="left" data-dir="left" aria-label="左">◀</button>
+  <div class="mid">按住<br>加速</div>
+  <button class="right" data-dir="right" aria-label="右">▶</button>
+  <button class="down" data-dir="down" aria-label="下">▼</button>
+</div>
+<footer>鍵盤：方向鍵/WASD 轉向（按住同方向加速）、P 暫停、L 排行榜、R 重來、Enter 開始<br>
+搖桿：方向鍵/左搖桿轉向（按住同方向加速）、Start 開始/暫停、A 重來 <span id="padStatus"></span></footer>
+
+<script>
+"use strict";
+/* ===== 原 Python 版 config.json 規格 =====
+   800x600、block 20 => 40x30 格；蛇綠 #00ff00、食物紅 #ff0000、背景黑
+   solid_walls=false（穿牆）、score_per_food=10、pixel_speed=3px/frame@60fps
+   => 9 格/秒；按住同方向加速 1.5 倍；吃食長度 +1 格
+   （原版 game.py grow() 被呼叫兩次會 +2 格，requirement.md 寫 +1，網頁版照需求 +1） */
+const COLS=40, ROWS=30;
+const SCORE_PER_FOOD=10;
+const BASE_TICK_MS=1000/9;      // 3px/frame * 60fps / 20px = 9 格/秒
+const ACCEL=1.5;                // 原版 speed_multiplier
+const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+const OPPOSITE={up:"down",down:"up",left:"right",right:"left"};
+
+/* ===== 純邏輯（可單獨測試） ===== */
+function foodCountFor(score){ return Math.min(5, 1+Math.floor(score/100)); } // 需求：分數越高食物越多
+function spawnFood(snake, foods){
+  const taken=new Set([...snake,...foods].map(p=>p[0]+","+p[1]));
+  if(taken.size>=COLS*ROWS) return null;
+  let p;
+  do{ p=[Math.floor(Math.random()*COLS), Math.floor(Math.random()*ROWS)]; }
+  while(taken.has(p[0]+","+p[1]));
+  return p;
+}
+function stepSnake(snake, dir, grow){
+  const [dx,dy]=DIRS[dir];
+  const head=[(snake[0][0]+dx+COLS)%COLS, (snake[0][1]+dy+ROWS)%ROWS]; // 穿牆 wrap
+  const body=grow? snake : snake.slice(0,-1);
+  const dead=body.some(p=>p[0]===head[0]&&p[1]===head[1]);
+  return {snake:[head,...body], dead};
+}
+
+/* ===== 狀態 ===== */
+let snake, prevSnake, dir, dirQueue, foods, score, state="ready"; // ready|playing|paused|over|board
+let tickAcc=0, lastTs=0, heldDir=null, saved=false, soundOn=true, boardReturn=null;
+
+const $=id=>document.getElementById(id);
+const cv=$("board"), ctx=cv.getContext("2d");
+let cell=20;
+
+function fit(){
+  const short=innerHeight<=560;
+  const availW=Math.min(innerWidth-16,860);
+  const availH=innerHeight-(short?230:300);
+  cell=Math.max(8,Math.floor(Math.min(availW/COLS,availH/ROWS)));
+  const dpr=Math.min(devicePixelRatio||1,2);
+  cv.style.width=(cell*COLS)+"px"; cv.style.height=(cell*ROWS)+"px";
+  cv.width=cell*COLS*dpr; cv.height=cell*ROWS*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw(1);
+}
+addEventListener("resize",fit);
+
+function draw(t){ // t: 0~1 兩格之間的插值，做出原版 pixel movement 的滑順感
+  if(!snake) return;
+  ctx.fillStyle="#000"; ctx.fillRect(0,0,cell*COLS,cell*ROWS);
+  ctx.fillStyle="#ff0000";
+  foods.forEach(([x,y])=>ctx.fillRect(x*cell+1,y*cell+1,cell-2,cell-2));
+  snake.forEach((p,i)=>{
+    const q=prevSnake[Math.min(i,prevSnake.length-1)]||p;
+    let dx=p[0]-q[0], dy=p[1]-q[1];
+    if(Math.abs(dx)>1||Math.abs(dy)>1){ dx=0; dy=0; } // 穿牆那一格不插值
+    const x=(q[0]+dx*t)*cell, y=(q[1]+dy*t)*cell;
+    ctx.fillStyle=i===0?"#7dff7d":"#00ff00";
+    ctx.fillRect(x+0.5,y+0.5,cell-1,cell-1);
+  });
+  $("score").textContent=score;
+  $("len").textContent=snake.length;
+  $("best").textContent=Math.max(score,loadBoard()[0]?.score||0);
+}
+
+/* ===== 排行榜：leaderboard.json -> localStorage，前 10 名 ===== */
+const LB_KEY="snake-diy-leaderboard";
+function loadBoard(){ try{return JSON.parse(localStorage.getItem(LB_KEY))||[]}catch{return[]} }
+function addScore(name,sc){
+  const b=loadBoard(); b.push({name,score:sc});
+  b.sort((a,b2)=>b2.score-a.score);
+  localStorage.setItem(LB_KEY,JSON.stringify(b.slice(0,10)));
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function showBoard(){
+  const b=loadBoard(), ol=$("boardList");
+  ol.innerHTML=b.length? b.map(e=>"<li>"+escapeHtml(e.name)+"："+e.score+"</li>").join("") : "<li>尚無紀錄</li>";
+  ol.hidden=false;
+}
+
+/* ===== 音效：原版 assets/eat.wav 不在 repo，改 WebAudio 短音 ===== */
+let audioCtx=null;
+function beep(){
+  if(!soundOn) return;
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.frequency.value=880; g.gain.value=0.12;
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.12);
+    o.stop(audioCtx.currentTime+0.13);
+  }catch{}
+}
+
+/* ===== 流程 ===== */
+function newGame(){
+  const cx=Math.floor(COLS/2), cy=Math.floor(ROWS/2);
+  snake=[[cx,cy],[cx-1,cy],[cx-2,cy]]; // 原版長度 1 格，網頁版 3 格較好辨識方向
+  prevSnake=snake.map(p=>[...p]);
+  dir="right"; dirQueue=[]; foods=[]; score=0; saved=false; tickAcc=0;
+  while(foods.length<foodCountFor(score)){ const f=spawnFood(snake,foods); if(!f)break; foods.push(f); }
+  state="playing"; $("overlay").hidden=true; $("pauseBtn").textContent="⏸";
+  draw(1);
+}
+function queueDir(d){
+  if(state!=="playing") return;
+  const last=dirQueue.length?dirQueue[dirQueue.length-1]:dir;
+  if(d!==last && d!==OPPOSITE[last] && dirQueue.length<3) dirQueue.push(d);
+}
+function tick(){
+  if(dirQueue.length) dir=dirQueue.shift();
+  prevSnake=snake.map(p=>[...p]);
+  const head=snake[0], [dx,dy]=DIRS[dir];
+  const next=[(head[0]+dx+COLS)%COLS,(head[1]+dy+ROWS)%ROWS];
+  const eatIdx=foods.findIndex(f=>f[0]===next[0]&&f[1]===next[1]);
+  const r=stepSnake(snake,dir,eatIdx>=0);
+  snake=r.snake;
+  if(r.dead){ gameOver(); return; }
+  if(eatIdx>=0){
+    foods.splice(eatIdx,1);
+    score+=SCORE_PER_FOOD;
+    beep();
+    while(foods.length<foodCountFor(score)){ const f=spawnFood(snake,foods); if(!f)break; foods.push(f); }
+  }
+}
+function gameOver(){
+  state="over";
+  $("ovTitle").textContent="GAME OVER";
+  $("ovText").textContent="分數 "+score+"・長度 "+snake.length+"（按 R 重來）";
+  $("nameRow").hidden=false; $("startBtn").textContent="再玩一次";
+  showBoard(); $("overlay").hidden=false; draw(1);
+}
+function togglePause(){
+  if(state==="playing"){ state="paused"; $("pauseBtn").textContent="▶";
+    $("ovTitle").textContent="PAUSED"; $("ovText").textContent="";
+    $("nameRow").hidden=true; $("boardList").hidden=true;
+    $("startBtn").textContent="繼續"; $("overlay").hidden=false; }
+  else if(state==="paused"){ state="playing"; $("pauseBtn").textContent="⏸"; $("overlay").hidden=true; }
+}
+function toggleBoard(){ // 原版 L：自動暫停並開排行榜
+  if(state==="board"){
+    state=boardReturn||"ready";
+    if(state==="playing"){ $("pauseBtn").textContent="⏸"; $("overlay").hidden=true; }
+    else if(state==="ready"){ $("ovTitle").textContent="SNAKE DIY"; $("startBtn").textContent="開始遊戲"; }
+    else if(state==="over"){ $("ovTitle").textContent="GAME OVER"; $("startBtn").textContent="再玩一次"; }
+    return;
+  }
+  boardReturn=state==="paused"?"playing":state;
+  state="board";
+  $("ovTitle").textContent="排行榜"; $("ovText").textContent="";
+  $("nameRow").hidden=true; showBoard();
+  $("startBtn").textContent="關閉"; $("overlay").hidden=false;
+}
+function loop(ts){
+  requestAnimationFrame(loop);
+  pollGamepad();
+  const dt=Math.min(ts-lastTs,100); lastTs=ts;
+  if(state!=="playing") return;
+  tickAcc+=dt;
+  const interval=BASE_TICK_MS/(heldDir===dir?ACCEL:1);
+  while(tickAcc>=interval && state==="playing"){ tickAcc-=interval; tick(); }
+  draw(Math.min(tickAcc/interval,1));
+}
+requestAnimationFrame(loop);
+
+/* ===== 輸入：觸控按鈕（按住同方向加速）+ 滑動 ===== */
+document.querySelectorAll("#dpad button").forEach(btn=>{
+  const d=btn.dataset.dir;
+  btn.addEventListener("pointerdown",e=>{
+    e.preventDefault(); btn.setPointerCapture(e.pointerId);
+    queueDir(d); heldDir=d;
+  });
+  ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>
+    btn.addEventListener(ev,()=>{ if(heldDir===d) heldDir=null; }));
+});
+let touch=null;
+cv.addEventListener("pointerdown",e=>{ touch={x:e.clientX,y:e.clientY}; });
+cv.addEventListener("pointermove",e=>{
+  if(!touch) return;
+  const dx=e.clientX-touch.x, dy=e.clientY-touch.y;
+  if(Math.hypot(dx,dy)<24) return;
+  queueDir(Math.abs(dx)>Math.abs(dy)?(dx>0?"right":"left"):(dy>0?"down":"up"));
+  touch={x:e.clientX,y:e.clientY};
+});
+cv.addEventListener("pointerup",()=>touch=null);
+cv.addEventListener("pointercancel",()=>touch=null);
+
+/* ===== 鍵盤：原版方向鍵/P/L/R/Esc + WASD/Enter ===== */
+const KEY_DIRS={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",
+                w:"up",s:"down",a:"left",d:"right"};
+addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT") return;
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(KEY_DIRS[k]){ queueDir(KEY_DIRS[k]); heldDir=KEY_DIRS[k]; e.preventDefault(); }
+  else if(k==="p"||k==="Escape"){ if(!e.repeat&&(state==="playing"||state==="paused")) togglePause(); }
+  else if(k==="l"){ if(!e.repeat) toggleBoard(); }
+  else if(k==="r"){ if(state==="over"||state==="paused") newGame(); }
+  else if(k==="Enter"){
+    if(state==="paused") togglePause();
+    else if(state==="board") toggleBoard();
+    else if(state!=="playing") newGame();
+  }
+});
+addEventListener("keyup",e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(KEY_DIRS[k]&&heldDir===KEY_DIRS[k]) heldDir=null;
+});
+document.addEventListener("visibilitychange",()=>{ if(document.hidden&&state==="playing") togglePause(); });
+
+/* ===== 搖桿（Gamepad API standard mapping）===== */
+const padPrev={}; let padHeld=null;
+function padEdge(name,on,fn){
+  const st=padPrev[name]||(padPrev[name]={on:false});
+  if(on&&!st.on) fn();
+  st.on=on;
+}
+function pollGamepad(){
+  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  const gp=[...pads].find(p=>p&&p.connected);
+  if(!gp){ if(padHeld){ if(heldDir===padHeld) heldDir=null; padHeld=null; } return; }
+  const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed);
+  const ax=gp.axes[0]||0, ay=gp.axes[1]||0, DZ=0.45;
+  let d=null;
+  if(b(14)||ax<-DZ) d="left"; else if(b(15)||ax>DZ) d="right";
+  else if(b(12)||ay<-DZ) d="up"; else if(b(13)||ay>DZ) d="down";
+  if(d&&d!==padHeld) queueDir(d);
+  if(d!==padHeld){
+    if(padHeld&&heldDir===padHeld) heldDir=null;
+    padHeld=d; if(d) heldDir=d;
+  }
+  padEdge("start",b(9),()=>{
+    if(state==="playing"||state==="paused") togglePause();
+    else if(state!=="board") newGame();
+  });
+  padEdge("a",b(0),()=>{ if(state==="over") newGame(); });
+  padEdge("select",b(8),toggleBoard);
+}
+addEventListener("gamepadconnected",e=>{
+  $("padStatus").textContent="🎮 "+e.gamepad.id.slice(0,32)+" 已連接";
+});
+addEventListener("gamepaddisconnected",()=>{ $("padStatus").textContent=""; });
+
+$("startBtn").addEventListener("click",()=>{
+  if(state==="paused") togglePause();
+  else if(state==="board") toggleBoard();
+  else newGame();
+});
+$("pauseBtn").addEventListener("click",()=>{ if(state==="playing"||state==="paused") togglePause(); });
+$("lbBtn").addEventListener("click",toggleBoard);
+$("soundBtn").addEventListener("click",()=>{
+  soundOn=!soundOn; $("soundBtn").textContent=soundOn?"🔊":"🔇";
+});
+$("saveBtn").addEventListener("click",()=>{
+  const name=$("playerName").value.trim();
+  if(name&&!saved){ addScore(name.slice(0,10),score); saved=true; showBoard(); draw(1); }
+});
+
+/* 初始畫面 */
+snake=[[20,15],[19,15],[18,15]]; prevSnake=snake.map(p=>[...p]);
+dir="right"; dirQueue=[]; foods=[[28,15]]; score=0;
+fit();
+</script>
+</body>
+</html>

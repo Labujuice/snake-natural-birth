@@ -1,8 +1,9 @@
 # Snake DIY
 ![alt text](image.png)
 
+🎮 **Play in your browser (phone / tablet / desktop): https://labujuice.github.io/snake-natural-birth/**
 
-A classic Snake game developed in Python 3 using Pygame.
+A classic Snake game developed in Python 3 using Pygame, plus a single-file web version in `web/` served by GitHub Pages, which redeploys automatically on every push to `main`.
 
 ## Installation
 
@@ -67,3 +68,22 @@ Enjoy Snake with friends over a local network!
 - **Leaderboard**: Top 10 scores saved locally.
 - **Distinct Colors**: Each player gets a unique color (Green, Magenta, Blue, Yellow).
 - **Configurable**: Customize settings in `config.json`.
+
+## Web Version （網頁版：手機 / 平板 / 電腦）
+
+**Play online: https://labujuice.github.io/snake-natural-birth/** — GitHub Pages redeploys automatically on every push to `main` (the root `index.html` redirects to `web/`). One-time setup: in the repo's **Settings → Pages**, set **Source** to **Deploy from a branch**, branch **`main`**, folder **`/ (root)`**.
+
+`web/index.html` is a single-file web port of the single-player game — no build step, no dependencies, responsive layout for phone, tablet, and desktop (including landscape). To run it locally, serve the repo root with any static server and open `web/`:
+
+```bash
+python3 -m http.server 8000
+# then open http://<your-ip>:8000/web/
+```
+
+*   Same rules as `config.json`: 40×30 grid (800×600, block 20), green snake / red food / black background, wrap-around walls (`solid_walls: false`), 10 points per food, 9 cells/sec (pixel_speed 3 @60fps) with smooth interpolated movement, hold the current direction to accelerate ×1.5, +1 length per food, top-10 leaderboard with name entry (`localStorage` instead of `leaderboard.json`).
+*   Food count grows with score (1 → up to 5), per `requirement.md`.
+*   Touch: swipe on the board to turn, or use the on-screen D-pad (hold to accelerate).
+*   Keyboard: arrows / WASD to turn (hold same direction to accelerate), `P`/`Esc` pause, `L` leaderboard, `R` restart after game over, `Enter` start.
+*   Gamepad / joystick (Gamepad API, standard mapping): D-pad or left stick to turn (hold same direction to accelerate), `Start` start/pause, `A` restart after game over, `Select` leaderboard. Connection status shows in the page footer.
+*   Eat sound is a WebAudio beep (the original `assets/eat.wav` is not in the repo); toggle in the header.
+*   Note: the TCP multiplayer mode is **not** ported to the web version — browsers cannot open raw TCP sockets, so that would need a WebSocket server. The web version is single-player.
