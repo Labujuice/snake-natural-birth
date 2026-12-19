@@ -19,7 +19,7 @@
   header .sp{flex:1}
   .iconbtn{background:#262626;color:#fff;border:1px solid #444;border-radius:10px;
            min-width:44px;height:40px;font-size:17px;cursor:pointer}
-  #boardWrap{position:relative;line-height:0}
+  #boardWrap{position:relative;line-height:0;outline:none}
   canvas#board{background:#000;border:2px solid #00ff00;border-radius:4px}
   #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
            gap:12px;background:rgba(0,0,0,.78);line-height:1.4;text-align:center;padding:16px;border-radius:4px}
@@ -68,7 +68,7 @@
   <button class="iconbtn" id="pauseBtn" aria-label="暫停">⏸</button>
 </header>
 
-<div id="boardWrap">
+<div id="boardWrap" tabindex="0" aria-label="遊戲區，點擊後可用鍵盤操作">
   <canvas id="board" width="800" height="600"></canvas>
   <div id="overlay">
     <h2 id="ovTitle">SNAKE DIY</h2>
@@ -308,14 +308,17 @@ addEventListener("keyup",e=>{
 document.addEventListener("visibilitychange",()=>{ if(document.hidden&&state==="playing") togglePause(); });
 
 /* ===== 搖桿（Gamepad API standard mapping）===== */
-const padPrev={}; let padHeld=null;
+const padPrev={}; let padHeld=null, padBroken=false;
 function padEdge(name,on,fn){
   const st=padPrev[name]||(padPrev[name]={on:false});
   if(on&&!st.on) fn();
   st.on=on;
 }
 function pollGamepad(){
-  const pads=navigator.getGamepads?navigator.getGamepads():[];
+  if(padBroken) return;
+  let pads;
+  try{ pads=navigator.getGamepads?navigator.getGamepads():[]; }
+  catch{ padBroken=true; return; } // 跨來源 iframe 權限政策會 throw，停用搖桿、遊戲照跑
   const gp=[...pads].find(p=>p&&p.connected);
   if(!gp){ if(padHeld){ if(heldDir===padHeld) heldDir=null; padHeld=null; } return; }
   const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed);
@@ -340,12 +343,14 @@ addEventListener("gamepadconnected",e=>{
 });
 addEventListener("gamepaddisconnected",()=>{ $("padStatus").textContent=""; });
 
-$("startBtn").addEventListener("click",()=>{
+$("startBtn").addEventListener("click",e=>{
+  e.currentTarget.blur();
   if(state==="paused") togglePause();
   else if(state==="board") toggleBoard();
   else newGame();
+  $("boardWrap").focus();
 });
-$("pauseBtn").addEventListener("click",()=>{ if(state==="playing"||state==="paused") togglePause(); });
+$("pauseBtn").addEventListener("click",e=>{ e.currentTarget.blur(); if(state==="playing"||state==="paused") togglePause(); $("boardWrap").focus(); });
 $("lbBtn").addEventListener("click",toggleBoard);
 $("soundBtn").addEventListener("click",()=>{
   soundOn=!soundOn; $("soundBtn").textContent=soundOn?"🔊":"🔇";
